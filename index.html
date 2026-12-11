@@ -446,6 +446,24 @@ button[aria-expanded="true"] .seta { transform: rotate(90deg); }
 .mais:hover { text-decoration: underline; }
 .rodape-plano { font-size: 13px; color: var(--tinta-3); margin: 14px 4px 0; max-width: 90ch; }
 
+/* ------------------------------------------------------------- analise */
+:root { --q-nucleo: #0b5f6b; --q-manutencao: #d08a1e; --q-volatil: #3d6fd6; --q-frio: #b4bec7; }
+.trilha { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; margin: 0 0 18px; }
+.trilha button { border: 0; background: transparent; padding: 0; color: var(--petroleo); font-weight: 600; }
+.trilha button:hover { text-decoration: underline; }
+.trilha .sep { color: var(--tinta-3); }
+.trilha .atual { font-weight: 600; }
+.trilha .nivel { color: var(--tinta-3); margin-left: 4px; }
+.legenda-q { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13.5px; color: var(--tinta-2); margin: 0 0 8px; }
+.legenda-q span { display: inline-flex; align-items: center; gap: 7px; }
+.legenda-q i { width: 11px; height: 11px; border-radius: 50%; }
+.grafico svg { display: block; width: 100%; height: auto; overflow: visible; }
+.grafico .clicavel { cursor: pointer; }
+.grafico .clicavel:hover circle, .grafico .clicavel:hover path { filter: brightness(1.12); }
+.quadrantes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
+.quadrantes div { font-size: 13px; color: var(--tinta-2); line-height: 1.45; padding-left: 12px; border-left: 3px solid; }
+.quadrantes b { display: block; color: var(--tinta); font-size: 13.5px; }
+
 /* ------------------------------------------------------------- comparar */
 .matriz-caixa { overflow-x: auto; }
 .matriz { border-collapse: separate; border-spacing: 3px; font-size: 13px; }
@@ -601,7 +619,7 @@ button[aria-expanded="true"] .seta { transform: rotate(90deg); }
   .item-det { padding: 0 12px 16px; }
   .sub-cab, .sub { grid-template-columns: minmax(0, 1fr) 70px 64px; }
   .sub-cab span:nth-child(4), .sub > span:nth-child(4) { display: none; }
-  .fases, .diverge, .tiles { grid-template-columns: 1fr; }
+  .fases, .diverge, .tiles, .quadrantes { grid-template-columns: 1fr; }
   .bloco { padding: 18px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -630,6 +648,7 @@ button[aria-expanded="true"] .seta { transform: rotate(90deg); }
       <button class="abrir-filtros" type="button" id="abrir-filtros" aria-controls="lateral">Filtros</button>
       <nav class="abas" role="tablist" aria-label="Seções do painel">
         <button class="aba-botao" role="tab" data-aba="previsao" aria-selected="true">Previsão</button>
+        <button class="aba-botao" role="tab" data-aba="analise" aria-selected="false">Análise</button>
         <button class="aba-botao" role="tab" data-aba="comparar" aria-selected="false">Comparar bancas</button>
         <button class="aba-botao" role="tab" data-aba="proposicoes" aria-selected="false">Proposições</button>
         <button class="aba-botao" role="tab" data-aba="metodo" aria-selected="false">Método</button>
@@ -663,6 +682,31 @@ button[aria-expanded="true"] .seta { transform: rotate(90deg); }
         <div class="plano-topo">
           <p class="rodape-plano" id="rodape-plano"></p>
           <button class="botao" type="button" id="csv">Baixar plano em CSV</button>
+        </div>
+      </section>
+
+      <!-- ============================================================ analise -->
+      <section id="aba-analise" role="tabpanel" hidden>
+        <div class="cabeca">
+          <div>
+            <p class="contexto" id="an-contexto"></p>
+            <h1 id="an-titulo">Análise</h1>
+            <p class="subtitulo">Frequência sozinha engana. Cada item tem duas medidas: em quantas provas aparece e quanto da prova ocupa. Clique num ponto ou numa barra para descer de tema para assunto e de assunto para conteúdo.</p>
+          </div>
+        </div>
+        <nav class="trilha" id="trilha" aria-label="Nível da análise"></nav>
+        <div class="bloco">
+          <h2>Mapa de prioridade</h2>
+          <p class="explica" id="mapa-explica"></p>
+          <div class="legenda-q" id="legenda-q"></div>
+          <div class="grafico" id="mapa"></div>
+          <div class="quadrantes" id="quadrantes"></div>
+        </div>
+        <div class="bloco">
+          <h2 id="ranking-titulo">Quanto cai de cada tema</h2>
+          <p class="explica" id="ranking-explica"></p>
+          <div class="grafico" id="ranking"></div>
+          <p class="leitura" id="ranking-leitura"></p>
         </div>
       </section>
 
@@ -770,6 +814,38 @@ function lgamma(x) {
   const t = x + 7.5;
   for (let i = 0; i < 8; i++) a += LANCZOS[i] / (x + i + 1);
   return 0.5 * Math.log(2 * Math.PI) + (x + 0.5) * Math.log(t) - t + Math.log(a);
+}
+function betacf(a, b, x) {
+  const TINY = 1e-30, EPS = 3e-14;
+  const qab = a + b, qap = a + 1, qam = a - 1;
+  let c = 1, d = 1 - qab * x / qap;
+  if (Math.abs(d) < TINY) d = TINY;
+  d = 1 / d; let h = d;
+  for (let m = 1; m <= 300; m++) {
+    const m2 = 2 * m;
+    let aa = m * (b - m) * x / ((qam + m2) * (a + m2));
+    d = 1 + aa * d; if (Math.abs(d) < TINY) d = TINY;
+    c = 1 + aa / c; if (Math.abs(c) < TINY) c = TINY;
+    d = 1 / d; h *= d * c;
+    aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
+    d = 1 + aa * d; if (Math.abs(d) < TINY) d = TINY;
+    c = 1 + aa / c; if (Math.abs(c) < TINY) c = TINY;
+    d = 1 / d;
+    const del = d * c; h *= del;
+    if (Math.abs(del - 1) < EPS) break;
+  }
+  return h;
+}
+function betainc(a, b, x) {
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
+  const f = Math.exp(lgamma(a + b) - lgamma(a) - lgamma(b) + a * Math.log(x) + b * Math.log(1 - x));
+  return x < (a + 1) / (a + b + 2) ? f * betacf(a, b, x) / a : 1 - f * betacf(b, a, 1 - x) / b;
+}
+function betaInv(p, a, b) {
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (betainc(a, b, m) < p) lo = m; else hi = m; }
+  return (lo + hi) / 2;
 }
 /* P(X = k) de uma Beta-Binomial(n, a, b), em log. */
 function lbb(k, n, a, b) {
@@ -963,12 +1039,13 @@ function chance(v) {
    uma prova isolada. Teto: o emprestimo nunca vale mais que os dados.
    ===================================================================== */
 const K = DADOS.backtest.k;
-function contar(provas, col, T) {
+function contar(provas, col, T, dentro) {
   const linhas = [], n = [], anos = [], ids = [];
   const soma = new Float64Array(T);
   let total = 0;
   for (const p of provas) {
-    const qs = QPROVA.get(p.id);
+    let qs = QPROVA.get(p.id);
+    if (qs && dentro) qs = qs.filter(q => q[dentro.col] === dentro.idx);
     if (!qs || !qs.length) continue;
     const r = new Float64Array(T);
     for (const q of qs) { r[q[col]]++; soma[q[col]]++; }
@@ -983,14 +1060,16 @@ function encolher(c, a, g) {
   return out;
 }
 
-function estimar(col, T) {
+/* `dentro` = {col, idx}: so as questoes de um tema (ou assunto). As fracoes
+   passam a ser DENTRO do pai, e so contam as provas em que o pai apareceu. */
+function estimar(col, T, dentro = null) {
   const global = VALIDAS.filter(p => p.ano >= estado.anoMin && p.ano <= estado.anoMax);
   const meio = VALIDAS.filter(p => passa(p, "banca"));
   const rec = VALIDAS.filter(p => passa(p));
-  const R = contar(rec, col, T);
+  const R = contar(rec, col, T, dentro);
   if (!R.total) return null;
-  const G = contar(global, col, T);
-  const M = contar(meio, col, T);
+  const G = contar(global, col, T, dentro);
+  const M = contar(meio, col, T, dentro);
 
   const gG = G.soma.map(v => v / G.total);
   const fM = forcaDoPrior(M.linhas, M.n, T);
@@ -1022,6 +1101,11 @@ function estimar(col, T) {
   };
   const disp = fM.a;
   const N = estado.tamanho;
+  /* Intervalo de 95% do peso. As questoes de uma prova nao sao independentes
+     (a banca escolhe o recorte da prova inteira): o efeito de desenho
+     1 + (n medio - 1) * rho reduz o tamanho efetivo da amostra. */
+  const nMedio = R.total / R.linhas.length;
+  const aFinal = estado.filtros.banca.size ? aR : aM;
 
   const itens = [];
   for (let t = 0; t < T; t++) {
@@ -1036,9 +1120,15 @@ function estimar(col, T) {
       idx: t, k: R.soma[t], kMeio: M.soma[t], share: p,
       provasCom: com, provas: R.linhas.length,
       esperado: N * p, faixa: bbFaixa(N, a, b), chance: 1 - p0, A,
+      prev: com / R.linhas.length,
+      _neff: R.total / (1 + (nMedio - 1) / (1 + A)) + aFinal,
     });
   }
   itens.sort((x, y) => y.share - x.share);
+  for (const it of itens) {
+    const n = Math.max(it._neff, 2);
+    it.ic = [betaInv(0.025, it.share * n, (1 - it.share) * n), betaInv(0.975, it.share * n, (1 - it.share) * n)];
+  }
   let acum = 0;
   for (const it of itens) {
     it.antes = acum;
@@ -1389,6 +1479,193 @@ document.getElementById("csv").addEventListener("click", () => {
 });
 
 /* =====================================================================
+   ABA ANALISE — mapa de prioridade e quanto cai de cada item
+   ===================================================================== */
+const QUAD = {
+  nucleo: ["Núcleo", "var(--q-nucleo)", "Aparece em muitas provas e pesa acima da média. Base do plano."],
+  manutencao: ["Manutenção", "var(--q-manutencao)", "Quase sempre cai, mas com 1 ou 2 questões. Custo baixo, retorno garantido."],
+  volatil: ["Aposta volátil", "var(--q-volatil)", "Some de muitas provas, mas quando aparece pesa. Estudar pela média aqui é erro."],
+  frio: ["Frio", "var(--q-frio)", "Aparece pouco e pesa pouco. Reconhecer, não decorar."],
+};
+estado.caminho = [];
+const curto = (s, n) => s.length > n ? s.slice(0, n - 1) + "…" : s;
+
+function nivelAnalise() {
+  const c = estado.caminho;
+  if (!c.length) return { col: 1, T: NT, dentro: null, nome: ["tema", "temas"], rot: i => DADOS.temas[i] };
+  if (c.length === 1) return { col: 2, T: NA, dentro: { col: 1, idx: c[0] }, nome: ["assunto", "assuntos"], rot: i => DADOS.assuntos[i].r };
+  return { col: 3, T: DADOS.conteudos.length, dentro: { col: 2, idx: c[1] }, nome: ["conteúdo", "conteúdos"], rot: i => DADOS.conteudos[i].r };
+}
+
+function desenharAnalise() {
+  document.getElementById("an-contexto").textContent = rotuloRecorte();
+  document.getElementById("an-titulo").textContent = rotuloBancas();
+  const nv = nivelAnalise();
+  const c = estado.caminho;
+
+  const partes = [`<button type="button" data-nivel="0">Todos os temas</button>`];
+  if (c.length >= 1) partes.push(`<span class="sep">›</span>`, c.length === 1
+    ? `<span class="atual">${esc(DADOS.temas[c[0]])}</span>`
+    : `<button type="button" data-nivel="1">${esc(DADOS.temas[c[0]])}</button>`);
+  if (c.length >= 2) partes.push(`<span class="sep">›</span><span class="atual">${esc(DADOS.assuntos[c[1]].r)}</span>`);
+  partes.push(`<span class="nivel">mostrando ${nv.nome[1]}</span>`);
+  const trilha = document.getElementById("trilha");
+  trilha.innerHTML = partes.join("");
+  trilha.querySelectorAll("[data-nivel]").forEach(b => b.addEventListener("click", () => {
+    estado.caminho = estado.caminho.slice(0, +b.dataset.nivel); desenharAnalise(); salvarEndereco();
+  }));
+
+  const e = estimar(nv.col, nv.T, nv.dentro);
+  const mapa = document.getElementById("mapa"), ranking = document.getElementById("ranking");
+  if (!e || !e.itens.length) {
+    mapa.innerHTML = ranking.innerHTML = `<p class="vazio">Nenhuma questão neste recorte. Solte um dos filtros na lateral.</p>`;
+    ["quadrantes", "ranking-leitura", "legenda-q"].forEach(id => document.getElementById(id).innerHTML = "");
+    return;
+  }
+  /* Cortes: peso acima da media (1 / numero de itens) e presenca em metade
+     das provas. Dentro de um tema, nenhum assunto chega a metade das provas
+     (a prova traz 1 ou 2 assuntos de cada tema): o corte de presenca cai
+     para 1 em cada 4, senao tudo viraria "aposta volatil". */
+  const corte = 1 / e.itens.length;
+  const corteP = c.length ? 0.25 : 0.5;
+  for (const it of e.itens) {
+    it.quad = it.prev >= corteP ? (it.share >= corte ? "nucleo" : "manutencao") : (it.share >= corte ? "volatil" : "frio");
+  }
+  const dePai = c.length ? ` dentro de ${c.length === 1 ? DADOS.temas[c[0]] : DADOS.assuntos[c[1]].r}` : "";
+  const ondeProvas = c.length ? `das ${e.provas} provas em que ${c.length === 1 ? "o tema" : "o assunto"} apareceu` : `das ${e.provas} provas do recorte`;
+  document.getElementById("mapa-explica").textContent =
+    `Na horizontal, a fração ${ondeProvas} que trouxe o ${nv.nome[0]}. Na vertical, quanto ele pesa${dePai || " na prova"}. O tamanho do ponto é o número de questões. As linhas tracejadas marcam presença em ${pct0(corteP)} das provas e peso acima da média.`;
+  document.getElementById("legenda-q").innerHTML = Object.values(QUAD).map(([n, cor]) => `<span><i style="background:${cor}"></i>${n}</span>`).join("");
+  document.getElementById("quadrantes").innerHTML = Object.entries(QUAD).map(([k, [n, cor, d]]) => {
+    const q = e.itens.filter(i => i.quad === k).length;
+    return `<div style="border-color:${cor}"><b>${n}: ${q} ${q === 1 ? nv.nome[0] : nv.nome[1]}</b>${d}</div>`;
+  }).join("");
+
+  const fichas = it => {
+    let t = `<b>${esc(nv.rot(it.idx))}</b>${QUAD[it.quad][0]}<br>`;
+    t += `Aparece em ${it.provasCom} de ${it.provas} provas (${pct0(it.prev)})<br>`;
+    t += `Peso${dePai ? " no pai" : ""}: ${pct(it.share)} (de ${pct(it.ic[0])} a ${pct(it.ic[1])})<br>`;
+    t += `${nf0.format(it.k)} questões no recorte`;
+    if (c.length < 2) t += `<br>Clique para abrir os ${c.length ? "conteúdos" : "assuntos"}`;
+    return esc(t);
+  };
+  const ir = c.length < 2 ? (it => ` class="clicavel" data-ir="${it.idx}"`) : (() => "");
+
+  /* ---- mapa */
+  const W = Math.max(520, mapa.clientWidth || 900), H = 430, L = 56, R = 24, T = 26, B = 46;
+  const iw = W - L - R, ih = H - T - B;
+  const maxY = Math.max(0.05, ...e.itens.map(i => i.share)) * 1.12;
+  const x = v => L + v * iw, y = v => T + ih - (v / maxY) * ih;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Mapa de prioridade">`;
+  for (let g = 0; g <= 4; g++) {
+    const gy = T + ih * g / 4, gx = L + iw * g / 4;
+    svg += `<line x1="${L}" x2="${L + iw}" y1="${gy}" y2="${gy}" stroke="#e6eaee"/>`;
+    svg += `<text x="${L - 8}" y="${gy + 4}" text-anchor="end" font-size="11.5" fill="#6c7884">${pct0(maxY * (1 - g / 4))}</text>`;
+    svg += `<text x="${gx}" y="${T + ih + 20}" text-anchor="middle" font-size="11.5" fill="#6c7884">${g * 25}%</text>`;
+  }
+  svg += `<rect x="${x(corteP)}" y="${T}" width="${L + iw - x(corteP)}" height="${y(corte) - T}" fill="#0b5f6b" opacity=".045"/>`;
+  svg += `<line x1="${L}" x2="${L + iw}" y1="${y(corte)}" y2="${y(corte)}" stroke="#c4ccd5" stroke-dasharray="4 4"/>`;
+  svg += `<line x1="${x(corteP)}" x2="${x(corteP)}" y1="${T}" y2="${T + ih}" stroke="#c4ccd5" stroke-dasharray="4 4"/>`;
+  svg += `<text x="${L + iw - 6}" y="${T + 14}" text-anchor="end" font-size="12" font-weight="600" fill="#0b5f6b">núcleo</text>`;
+  svg += `<text x="${L + 6}" y="${T + 14}" font-size="12" font-weight="600" fill="#3d6fd6">aposta volátil</text>`;
+  svg += `<text x="${L + iw - 6}" y="${T + ih - 8}" text-anchor="end" font-size="12" font-weight="600" fill="#b06f0c">manutenção</text>`;
+  svg += `<text x="${L + iw / 2}" y="${H - 6}" text-anchor="middle" font-size="12" fill="#6c7884">aparece em % das provas</text>`;
+  svg += `<text x="14" y="${T + ih / 2}" text-anchor="middle" font-size="12" fill="#6c7884" transform="rotate(-90 14 ${T + ih / 2})">peso${dePai ? " dentro do pai" : " na prova"}</text>`;
+  const maxK = Math.max(...e.itens.map(i => i.k), 1);
+  const rotular = new Set(e.itens.slice(0, 8).map(i => i.idx));
+  e.itens.filter(i => i.quad === "volatil").slice(0, 4).forEach(i => rotular.add(i.idx));
+  const pontos = [...e.itens].filter(i => i.k > 0).sort((a, b) => b.k - a.k);
+  const rotulos = [];
+  for (const it of pontos) {
+    const cx = x(it.prev), cy = y(it.share), r = Math.max(4, Math.sqrt(it.k / maxK) * 17);
+    svg += `<g${ir(it)} data-dica="${fichas(it)}"><circle cx="${cx}" cy="${cy}" r="${r}" fill="${QUAD[it.quad][1]}" fill-opacity=".85" stroke="#fff" stroke-width="1.5"/></g>`;
+    if (rotular.has(it.idx)) rotulos.push({ cx, cy, r, t: curto(nv.rot(it.idx), 30) });
+  }
+  /* rotulos: tenta acima, a direita, a esquerda e abaixo do ponto; fica com a
+     primeira posicao que nao cobre outro rotulo nem outro ponto */
+  const caixas = [];
+  const circ = pontos.map(it => ({ x: x(it.prev), y: y(it.share), r: Math.max(4, Math.sqrt(it.k / maxK) * 17) }));
+  const bate = b => caixas.some(o => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0)
+    || circ.some(o => o.x + o.r > b.x0 && o.x - o.r < b.x1 && o.y + o.r > b.y0 && o.y - o.r < b.y1)
+    || b.x0 < L - 40 || b.x1 > L + iw + 20 || b.y0 < T - 14;
+  for (const rt of rotulos) {
+    const w = rt.t.length * 6.4, h = 14;
+    const cands = [
+      [rt.cx - w / 2, rt.cy - rt.r - 4 - h, "middle", rt.cx],
+      [rt.cx + rt.r + 5, rt.cy - h / 2, "start", rt.cx + rt.r + 5],
+      [rt.cx - rt.r - 5 - w, rt.cy - h / 2, "end", rt.cx - rt.r - 5],
+      [rt.cx - w / 2, rt.cy + rt.r + 4, "middle", rt.cx],
+      [rt.cx - w / 2, rt.cy - rt.r - 4 - 2 * h, "middle", rt.cx],
+      [rt.cx + rt.r + 5, rt.cy - 1.5 * h, "start", rt.cx + rt.r + 5],
+    ];
+    let esc0 = cands.find(([x0, y0]) => !bate({ x0, x1: x0 + w, y0, y1: y0 + h }));
+    if (!esc0) esc0 = cands[0];
+    const [x0, y0, anc, tx] = esc0;
+    caixas.push({ x0, x1: x0 + w, y0, y1: y0 + h });
+    svg += `<text x="${tx}" y="${y0 + h - 3}" text-anchor="${anc}" font-size="12" fill="#2b3742" paint-order="stroke" stroke="#fff" stroke-width="3" pointer-events="none">${esc(rt.t)}</text>`;
+  }
+  mapa.innerHTML = svg + `</svg>`;
+
+  /* ---- ranking com intervalo */
+  const lst = e.itens.filter(i => i.k > 0 || i.share >= corte).slice(0, 24);
+  const tend = tendencias(e);
+  const N = estado.tamanho;
+  const W2 = Math.max(560, ranking.clientWidth || 900), LR = Math.min(300, W2 * 0.3), RR = c.length ? 140 : 210, linha = 30, T2 = 30;
+  const iw2 = W2 - LR - RR, H2 = T2 + lst.length * linha + 8;
+  const maxX = Math.max(...lst.map(i => i.ic[1])) * 1.05;
+  const xx = v => LR + v / maxX * iw2;
+  let s2 = `<svg viewBox="0 0 ${W2} ${H2}" role="img" aria-label="Peso de cada ${nv.nome[0]} com intervalo de 95%">`;
+  for (let g = 0; g <= 4; g++) {
+    const gx = LR + iw2 * g / 4;
+    s2 += `<line x1="${gx}" x2="${gx}" y1="${T2 - 8}" y2="${H2}" stroke="#e6eaee"/>`;
+    s2 += `<text x="${gx}" y="${T2 - 14}" text-anchor="middle" font-size="11.5" fill="#6c7884">${pct0(maxX * g / 4)}</text>`;
+  }
+  const cR = LR + iw2 + 18;
+  if (!c.length) s2 += `<text x="${cR}" y="${T2 - 14}" font-size="11.5" fill="#6c7884">prova de ${N}</text>`;
+  s2 += `<text x="${cR + (c.length ? 0 : 86)}" y="${T2 - 14}" font-size="11.5" fill="#6c7884">peso</text>`;
+  lst.forEach((it, j) => {
+    const yc = T2 + j * linha + linha / 2;
+    const w = Math.max(xx(it.share) - LR, 2);
+    s2 += `<g${ir(it)} data-dica="${fichas(it)}">`;
+    s2 += `<rect x="0" y="${yc - linha / 2}" width="${W2}" height="${linha}" fill="transparent"/>`;
+    s2 += `<text x="${LR - 12}" y="${yc + 4}" text-anchor="end" font-size="13" fill="#0f1d2b">${esc(curto(nv.rot(it.idx), Math.floor(LR / 7.2)))}</text>`;
+    s2 += `<rect x="${LR}" y="${yc - 6}" width="${w}" height="12" rx="4" fill="${QUAD[it.quad][1]}"/>`;
+    s2 += `<line x1="${xx(it.ic[0])}" x2="${xx(it.ic[1])}" y1="${yc}" y2="${yc}" stroke="#46525f" stroke-width="1.6" opacity=".6"/>`;
+    for (const v of it.ic) s2 += `<line x1="${xx(v)}" x2="${xx(v)}" y1="${yc - 4}" y2="${yc + 4}" stroke="#46525f" stroke-width="1.6" opacity=".6"/>`;
+    if (!c.length) s2 += `<text x="${cR}" y="${yc + 4}" font-size="12.5" fill="#46525f">${it.faixa[0]} a ${it.faixa[1]}</text>`;
+    s2 += `<text x="${cR + (c.length ? 0 : 86)}" y="${yc + 4}" font-size="12.5" fill="#46525f">${pct(it.share)}</text>`;
+    const t = tend[it.idx];
+    if (t && (t.lo > 1 || t.hi < 1)) s2 += `<text x="${cR + (c.length ? 62 : 148)}" y="${yc + 4}" font-size="12" fill="#46525f" data-dica="${esc(`<b>${esc(nv.rot(it.idx))}</b>${textoTendencia(t).replace(/^, /, "")}`)}">${t.rr > 1 ? "▲" : "▼"}</text>`;
+    s2 += `</g>`;
+  });
+  ranking.innerHTML = s2 + `</svg>`;
+
+  document.getElementById("ranking-titulo").textContent =
+    !c.length ? "Quanto cai de cada tema" : `Quanto pesa cada ${nv.nome[0]}${dePai}`;
+  document.getElementById("ranking-explica").textContent = (!c.length
+    ? `Peso estimado de cada tema na prova, com empréstimo do perfil geral para o recorte não virar ruído. A linha fina é o intervalo de 95%. "Prova de ${N}" é a faixa de questões em 8 de cada 10 provas desse tamanho. ▲ e ▼ marcam tendência anual com significância.`
+    : `Peso de cada ${nv.nome[0]} dentro do pai, com o intervalo de 95%. ▲ e ▼ marcam tendência anual com significância.`)
+    + (e.itens.length > lst.length ? ` Mostrando os ${lst.length} de maior peso, de ${e.itens.length}.` : "");
+  const top = lst[0], larg = top.ic[1] - top.ic[0];
+  let lt = 0, n50 = 0;
+  for (const [i, it] of e.itens.entries()) { lt += it.share; if (!n50 && lt >= 0.5) n50 = i + 1; }
+  document.getElementById("ranking-leitura").innerHTML =
+    `<b>${n50}</b> de ${e.itens.length} ${nv.nome[1]} somam metade do peso. `
+    + (larg > 0.06
+      ? `Os intervalos estão largos (o primeiro vai de ${pct(top.ic[0])} a ${pct(top.ic[1])}): com ${e.provas} provas, diferenças de 1 ou 2 pontos entre vizinhos não são reais.`
+      : `Os intervalos estão estreitos: a ordem do topo é confiável.`);
+}
+document.getElementById("aba-analise").addEventListener("click", ev => {
+  const g = ev.target.closest("[data-ir]");
+  if (!g || estado.caminho.length >= 2) return;
+  estado.caminho = [...estado.caminho, +g.dataset.ir];
+  desenharAnalise(); salvarEndereco();
+  document.getElementById("trilha").scrollIntoView({ behavior: "smooth", block: "start" });
+});
+let tempoRedim;
+addEventListener("resize", () => { clearTimeout(tempoRedim); tempoRedim = setTimeout(() => { if (estado.aba === "analise") desenharAnalise(); }, 200); });
+
+/* =====================================================================
    ABA 2 — COMPARAR BANCAS
    ===================================================================== */
 function desenharComparar() {
@@ -1686,6 +1963,7 @@ function salvarEndereco() {
   if (estado.tamanho !== 30) q.set("prova", estado.tamanho);
   if (estado.modo !== "tema") q.set("modo", estado.modo);
   if (estado.abertos.size) q.set("abrir", [...estado.abertos].join(","));
+  if (estado.caminho.length) q.set("nivel", estado.caminho.join(","));
   const h = "#" + estado.aba + (q.toString() ? "&" + q.toString() : "");
   if (location.hash !== h) history.replaceState(null, "", h);
 }
@@ -1702,11 +1980,13 @@ function lerEndereco() {
   const tam = +q.get("prova");
   if (tam >= 5 && tam <= 120) estado.tamanho = Math.round(tam);
   if (q.get("modo") === "assunto") estado.modo = "assunto";
+  const nivel = (q.get("nivel") || "").split(",").filter(Boolean).map(Number);
+  if (nivel.length && nivel[0] < NT && (nivel.length < 2 || DADOS.assuntos[nivel[1]]?.pai === nivel[0])) estado.caminho = nivel.slice(0, 2);
   if (q.get("abrir")) estado.abertos = new Set(q.get("abrir").split(",").map(Number).filter(n => n >= 0 && n < NT));
   return aba;
 }
 
-const DESENHO = { previsao: desenharPrevisao, comparar: desenharComparar, proposicoes: desenharProposicoes, metodo: desenharMetodo };
+const DESENHO = { previsao: desenharPrevisao, analise: desenharAnalise, comparar: desenharComparar, proposicoes: desenharProposicoes, metodo: desenharMetodo };
 function mudou() {
   cacheTema = cacheAssunto = null;
   montarFiltros();
