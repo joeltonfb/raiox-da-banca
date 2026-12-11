@@ -459,6 +459,8 @@ button[aria-expanded="true"] .seta { transform: rotate(90deg); }
 .legenda-q i { width: 11px; height: 11px; border-radius: 50%; }
 .grafico svg { display: block; width: 100%; height: auto; overflow: visible; }
 .grafico .clicavel { cursor: pointer; }
+.grafico .clicavel:hover .fundo { fill: var(--petroleo-claro); }
+.bloco .trilha { margin: -4px 0 14px; padding: 10px 14px; background: var(--superficie-2); border-radius: var(--raio-p); }
 .grafico .clicavel:hover circle, .grafico .clicavel:hover path { filter: brightness(1.12); }
 .quadrantes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
 .quadrantes div { font-size: 13px; color: var(--tinta-2); line-height: 1.45; padding-left: 12px; border-left: 3px solid; }
@@ -705,6 +707,7 @@ button[aria-expanded="true"] .seta { transform: rotate(90deg); }
         <div class="bloco">
           <h2 id="ranking-titulo">Quanto cai de cada tema</h2>
           <p class="explica" id="ranking-explica"></p>
+          <nav class="trilha" id="trilha-ranking" aria-label="Nível do gráfico"></nav>
           <div class="grafico" id="ranking"></div>
           <p class="leitura" id="ranking-leitura"></p>
         </div>
@@ -1508,12 +1511,15 @@ function desenharAnalise() {
     ? `<span class="atual">${esc(DADOS.temas[c[0]])}</span>`
     : `<button type="button" data-nivel="1">${esc(DADOS.temas[c[0]])}</button>`);
   if (c.length >= 2) partes.push(`<span class="sep">›</span><span class="atual">${esc(DADOS.assuntos[c[1]].r)}</span>`);
-  partes.push(`<span class="nivel">mostrando ${nv.nome[1]}</span>`);
-  const trilha = document.getElementById("trilha");
-  trilha.innerHTML = partes.join("");
-  trilha.querySelectorAll("[data-nivel]").forEach(b => b.addEventListener("click", () => {
-    estado.caminho = estado.caminho.slice(0, +b.dataset.nivel); desenharAnalise(); salvarEndereco();
-  }));
+  partes.push(`<span class="nivel">mostrando ${nv.nome[1]}${c.length < 2 ? `; clique num ${nv.nome[0]} para abrir` : ""}</span>`);
+  for (const id of ["trilha", "trilha-ranking"]) {
+    const trilha = document.getElementById(id);
+    trilha.innerHTML = partes.join("");
+    trilha.querySelectorAll("[data-nivel]").forEach(b => b.addEventListener("click", () => {
+      estado.caminho = estado.caminho.slice(0, +b.dataset.nivel); desenharAnalise(); salvarEndereco();
+      manterNaTela(id);
+    }));
+  }
 
   const e = estimar(nv.col, nv.T, nv.dentro);
   const mapa = document.getElementById("mapa"), ranking = document.getElementById("ranking");
@@ -1627,7 +1633,7 @@ function desenharAnalise() {
     const yc = T2 + j * linha + linha / 2;
     const w = Math.max(xx(it.share) - LR, 2);
     s2 += `<g${ir(it)} data-dica="${fichas(it)}">`;
-    s2 += `<rect x="0" y="${yc - linha / 2}" width="${W2}" height="${linha}" fill="transparent"/>`;
+    s2 += `<rect class="fundo" x="0" y="${yc - linha / 2}" width="${W2}" height="${linha}" rx="6" fill="transparent"/>`;
     s2 += `<text x="${LR - 12}" y="${yc + 4}" text-anchor="end" font-size="13" fill="#0f1d2b">${esc(curto(nv.rot(it.idx), Math.floor(LR / 7.2)))}</text>`;
     s2 += `<rect x="${LR}" y="${yc - 6}" width="${w}" height="12" rx="4" fill="${QUAD[it.quad][1]}"/>`;
     s2 += `<line x1="${xx(it.ic[0])}" x2="${xx(it.ic[1])}" y1="${yc}" y2="${yc}" stroke="#46525f" stroke-width="1.6" opacity=".6"/>`;
@@ -1658,10 +1664,19 @@ function desenharAnalise() {
 document.getElementById("aba-analise").addEventListener("click", ev => {
   const g = ev.target.closest("[data-ir]");
   if (!g || estado.caminho.length >= 2) return;
+  const doRanking = !!g.closest("#ranking");
   estado.caminho = [...estado.caminho, +g.dataset.ir];
   desenharAnalise(); salvarEndereco();
-  document.getElementById("trilha").scrollIntoView({ behavior: "smooth", block: "start" });
+  manterNaTela(doRanking ? "trilha-ranking" : "trilha");
 });
+/* Depois de descer ou subir de nivel, a tela fica no grafico que foi clicado
+   (descontando o cabecalho fixo), em vez de pular para o topo da aba. */
+function manterNaTela(id) {
+  const alvo = document.getElementById(id === "trilha-ranking" ? "trilha-ranking" : "trilha");
+  const topo = document.querySelector(".topo").offsetHeight;
+  const y = alvo.getBoundingClientRect().top + scrollY - topo - 16;
+  if (Math.abs(y - scrollY) > 4) scrollTo({ top: y, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
 let tempoRedim;
 addEventListener("resize", () => { clearTimeout(tempoRedim); tempoRedim = setTimeout(() => { if (estado.aba === "analise") desenharAnalise(); }, 200); });
 
